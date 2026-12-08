@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0f14">
+<title>Laser Tag – gameplay prototype</title>
+<style>
+:root{--bg:#0b0f14;--panel:#151c25;--line:#263241;--txt:#e8eef5;--mut:#8a99ab;--acc:#3ee6a0;--red:#ff4d5e;--blue:#4da3ff;--warn:#ffc24d}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px;cursor:pointer}
+button.primary{background:var(--acc);color:#04130c;border-color:var(--acc);font-weight:700}
+button.danger{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+button:disabled{opacity:.45}
+input,select{background:#0e141b;border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+input[type=checkbox]{width:auto}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+h1{font-size:26px;margin:4px 0 2px}h2{font-size:19px;margin:18px 0 8px}
+.mut{color:var(--mut);font-size:14px}
+.screen{display:none;min-height:100%;padding:max(16px,env(safe-area-inset-top)) 16px 24px;max-width:560px;margin:0 auto}
+.screen.on{display:block}
+.stack>*+*{margin-top:10px}
+.row{display:flex;gap:10px;align-items:center}.row>*{flex:1}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.big{display:block;width:100%;padding:16px;font-size:18px;text-align:left}
+.big small{display:block;color:var(--mut);font-size:13px;font-weight:400}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}th{color:var(--mut);font-weight:500}
+.pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;background:#223}
+.t-red{color:var(--red)}.t-blue{color:var(--blue)}
+.code{font:700 34px ui-monospace,Menlo,monospace;letter-spacing:6px}
+.gunstats input{padding:6px;width:64px}
+#toast{position:fixed;left:50%;top:max(14px,env(safe-area-inset-top));transform:translateX(-50%);background:#000c;padding:8px 14px;border-radius:10px;z-index:50;display:none;font-size:15px}
+
+/* ---- camera / play view ---- */
+#play{position:fixed;inset:0;display:none;background:#000;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#play.on{display:block}
+#video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform-origin:50% 50%}
+#overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#hud-top{position:absolute;left:0;right:0;top:0;padding:max(10px,env(safe-area-inset-top)) 12px 8px;display:flex;gap:8px;align-items:flex-start;background:linear-gradient(#000a,#0000);font-size:14px}
+#hud-top .grow{flex:1}
+#hud-top button{padding:6px 10px;font-size:13px;border-radius:9px;background:#0009}
+#hpbar{height:10px;background:#fff2;border-radius:6px;overflow:hidden;margin-top:4px;width:160px}
+#hpfill{height:100%;background:var(--acc);width:100%;transition:width .15s}
+#hud-bot{position:absolute;left:0;right:0;bottom:0;padding:10px 12px max(14px,env(safe-area-inset-bottom));display:flex;align-items:flex-end;gap:10px;background:linear-gradient(#0000,#000a)}
+#ammo{font:700 28px ui-monospace,monospace}
+#gunname{font-size:13px;color:var(--mut)}
+#fire{width:96px;height:96px;border-radius:50%;background:#ff4d5ecc;border:3px solid #fff8;color:#fff;font-weight:800;font-size:18px;margin-left:auto}
+#fire:active{transform:scale(.94)}
+#readout{position:absolute;left:12px;right:12px;top:50%;margin-top:90px;text-align:center;font:600 14px ui-monospace,monospace;text-shadow:0 1px 3px #000;pointer-events:none}
+#flash{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .35s}
+#dead{position:absolute;inset:0;display:none;background:#000b;backdrop-filter:grayscale(1);align-items:center;justify-content:center;text-align:center;font-size:22px;flex-direction:column;gap:6px}
+#feed{position:absolute;right:10px;top:calc(max(10px,env(safe-area-inset-top)) + 60px);text-align:right;font-size:13px;pointer-events:none}
+#feed div{background:#0008;padding:3px 8px;border-radius:6px;margin-bottom:4px}
+#rangepanel{position:absolute;left:10px;top:calc(max(10px,env(safe-area-inset-top)) + 72px);background:#000a;border-radius:10px;padding:8px;font-size:13px;width:200px}
+#rangepanel select,#rangepanel input{padding:5px 6px;font-size:13px;margin-bottom:4px}
+#rangepanel button{padding:6px 8px;font-size:12px;margin-top:4px;width:100%}
+#startcam{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#000d;flex-direction:column;gap:12px;text-align:center;padding:24px}
+
+/* ---- printable markers ---- */
+#printarea{display:none}
+@media print{
+  @page{size:letter;margin:0.3in}
+  body{background:#fff}
+  .screen,#play,#toast{display:none!important}
+  #printarea{display:block}
+  .sheet{page-break-after:always;break-after:page;height:10.3in;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#000;font-family:system-ui,sans-serif}
+  .sheet .lbl{font-size:20pt;font-weight:800;margin-top:.15in}
+  .sheet .sub{font-size:10pt;color:#444}
+}
+</style>
+</head>
+<body>
+
+<!-- HOME -->
+<section class="screen on" id="s-home">
+  <h1>Laser Tag</h1>
+  <div class="mut">Gameplay prototype · works in Safari on iPhone and Chrome on Android</div>
+  <label>Your name</label>
+  <input id="name" maxlength="14" placeholder="e.g. Chase">
+  <div class="stack" style="margin-top:16px">
+    <button class="big primary" id="b-host">Host a match<small style="color:#04130c99">Your phone is the referee and a player</small></button>
+    <button class="big" id="b-join">Join a match<small>Enter the host's 4-letter code</small></button>
+    <button class="big" id="b-range">Range test (solo)<small>Measure hit rates at 10 / 25 / 50 ft against a target sheet</small></button>
+    <button class="big" id="b-print">Print marker sheets<small>One sheet number per player, chest and back</small></button>
+    <button class="big" id="b-settings">Camera &amp; marker settings<small id="settings-sum"></small></button>
+  </div>
+  <p class="mut" style="margin-top:18px">House rules: don't cover your marker with hands or arms, keep markers flat and visible, agree on the play area first. Watch for traffic and obstacles.</p>
+</section>
+
+<!-- JOIN -->
+<section class="screen" id="s-join">
+  <h1>Join a match</h1>
+  <label>Match code</label>
+  <input id="joincode" maxlength="4" autocapitalize="characters" placeholder="ABCD" style="font:700 28px ui-monospace,monospace;letter-spacing:6px;text-transform:uppercase">
+  <div class="row" style="margin-top:14px"><button id="b-join-back">Back</button><button class="primary" id="b-join-go">Join</button></div>
+  <p class="mut" id="join-status"></p>
+</section>
+
+<!-- LOBBY (host + clients) -->
+<section class="screen" id="s-lobby">
+  <div class="row" style="align-items:flex-start"><div><div class="mut">Match code</div><div class="code" id="lobby-code">----</div></div>
+  <div style="text-align:right"><span class="pill" id="lobby-role"></span><div class="mut" id="lobby-mode"></div></div></div>
+
+  <div class="card stack" style="margin-top:12px">
+    <div class="row">
+      <div><label>Your sheet #</label><select id="my-sheet"></select></div>
+      <div><label>Gun</label><select id="my-gun"></select></div>
+      <div id="team-wrap"><label>Team</label><select id="my-team"><option value="red">Red</option><option value="blue">Blue</option></select></div>
+    </div>
+    <div class="mut" id="gun-desc"></div>
+  </div>
+
+  <h2>Players</h2>
+  <table id="lobby-players"></table>
+
+  <div id="host-settings" style="display:none">
+    <h2>Match settings</h2>
+    <div class="card">
+      <div class="row">
+        <div><label>Mode</label><select id="set-mode"><option value="ffa">Free-for-all</option><option value="tdm">Team deathmatch</option></select></div>
+        <div><label>Minutes</label><input id="set-min" type="number" min="1" max="30" value="5"></div>
+      </div>
+      <div class="row">
+        <div><label>Tag-out limit</label><input id="set-limit" type="number" min="1" value="15"></div>
+        <div><label>Respawn (s)</label><input id="set-respawn" type="number" min="0" value="8"></div>
+      </div>
+      <div class="row">
+        <div><label>Health</label><input id="set-hp" type="number" min="1" value="100"></div>
+        <div><label>Hit window (ms)</label><input id="set-window" type="number" min="0" max="500" value="120"></div>
+      </div>
+    </div>
+    <h2>Gun stats <span class="mut">(live tuning, sent to every phone)</span></h2>
+    <div class="card" style="overflow-x:auto"><table class="gunstats" id="gun-table"></table></div>
+    <button class="primary big" id="b-start" style="margin-top:14px;text-align:center">Start match</button>
+  </div>
+  <p class="mut" id="lobby-wait" style="display:none">Waiting for the host to start…</p>
+  <button id="b-leave" style="margin-top:14px">Leave</button>
+</section>
+
+<!-- RESULTS -->
+<section class="screen" id="s-results">
+  <h1 id="res-title">Match over</h1>
+  <div class="mut" id="res-sub"></div>
+  <h2>Scoreboard</h2>
+  <div class="card" style="overflow-x:auto"><table id="res-table"></table></div>
+  <h2>Why shots didn't count</h2>
+  <div class="card"><table id="res-denied"></table></div>
+  <h2>"Unfair!" reports</h2>
+  <div class="card" id="res-unfair"></div>
+  <div class="row" style="margin-top:14px"><button id="b-res-export">Download match log</button><button class="primary" id="b-res-lobby">Back to lobby</button></div>
+</section>
+
+<!-- SETTINGS -->
+<section class="screen" id="s-settings">
+  <h1>Settings</h1>
+  <label>Printed marker size (black square edge, inches)</label>
+  <input id="st-size" type="number" step="0.1" value="7.1">
+  <label>Camera focal factor (set by calibration in Range test)</label>
+  <input id="st-focal" type="number" step="0.01" value="0.75">
+  <label>Max detection width (px). Higher = longer range, slower</label>
+  <select id="st-det"><option>480</option><option>640</option><option selected>800</option><option>1024</option></select>
+  <label><input type="checkbox" id="st-debug"> Show marker outlines while playing</label>
+  <div class="row" style="margin-top:16px"><button id="b-st-back" class="primary">Done</button></div>
+</section>
+
+<!-- PRINT SETUP -->
+<section class="screen" id="s-print">
+  <h1>Marker sheets</h1>
+  <p class="mut">Each player uses one sheet number for the whole match: print it twice and wear one on the chest, one on the back. Sheets can be reused forever, because numbers are tied to a player per match only.</p>
+  <div class="row"><div><label>From sheet #</label><input id="pr-from" type="number" min="1" max="30" value="1"></div><div><label>To sheet #</label><input id="pr-to" type="number" min="1" max="30" value="6"></div></div>
+  <label>Marker size</label>
+  <select id="pr-size"><option value="7.1">Letter, full page (7.1 in)</option><option value="5">Letter, medium (5 in)</option><option value="3.5">Letter, small (3.5 in)</option></select>
+  <label><input type="checkbox" id="pr-both" checked> Print chest and back copies</label>
+  <div class="row" style="margin-top:16px"><button id="b-pr-back">Back</button><button class="primary" id="b-pr-go">Print</button></div>
+  <p class="mut">Print at 100% scale (turn off "fit to page"). The app sets the marker size in Settings to match.</p>
+  <div id="pr-preview" style="margin-top:12px;display:flex;flex-wrap:wrap;gap:8px"></div>
+</section>
+
+<!-- PLAY VIEW -->
+<div id="play">
+  <video id="video" playsinline muted autoplay></video>
+  <canvas id="overlay"></canvas>
+  <div id="flash"></div>
+  <div id="hud-top">
+    <div class="grow">
+      <div><b id="hud-name"></b> <span id="hud-team"></span></div>
+      <div id="hpbar"><div id="hpfill"></div></div>
+      <div class="mut" id="hud-score"></div>
+    </div>
+    <div style="text-align:right"><div id="hud-clock" style="font:700 18px ui-monospace,monospace"></div>
+      <button id="b-unfair">Unfair!</button> <button id="b-exit">Exit</button></div>
+  </div>
+  <div id="feed"></div>
+  <div id="rangepanel" style="display:none">
+    <b>Range test</b>
+    <select id="rg-dist"><option value="10">10 ft</option><option value="25">25 ft</option><option value="50">50 ft</option><option value="75">75 ft</option></select>
+    <div class="row" style="gap:4px"><select id="rg-move"><option>standing</option><option>moving</option></select><select id="rg-place"><option>indoor</option><option>outdoor</option></select></div>
+    <select id="rg-gun"></select>
+    <div id="rg-stats"></div>
+    <button id="b-rg-cal">Calibrate distance here</button>
+    <button id="b-rg-sum">Results table</button>
+  </div>
+  <div id="readout"></div>
+  <div id="hud-bot">
+    <div><div id="ammo">--</div><div id="gunname"></div></div>
+    <button id="fire">FIRE</button>
+  </div>
+  <div id="dead"><div id="dead-msg">Tagged!</div><div id="dead-timer" style="font:700 48px ui-monospace,monospace"></div></div>
+  <div id="startcam"><div>Camera access is needed to aim.</div><button class="primary" id="b-cam">Start camera</button><div class="mut" id="cam-err"></div></div>
+</div>
+
+<!-- RANGE SUMMARY -->
+<section class="screen" id="s-rsum">
+  <h1>Range test results</h1>
+  <p class="mut">A shot counts as a hit when a marker's center is inside the reticle within the hit window. "Seen" means the marker was decoded somewhere near the reticle, which tells you if misses were aim or detection.</p>
+  <div class="card" style="overflow-x:auto"><table id="rsum-table"></table></div>
+  <div class="row" style="margin-top:14px"><button id="b-rsum-csv">Download CSV</button><button id="b-rsum-clear">Clear</button><button class="primary" id="b-rsum-back">Back to range</button></div>
+</section>
+
+<div id="toast"></div>
+<div id="printarea"></div>
+
+<!-- js-aruco2 (MIT) + AprilTag 36h11 codes (BSD, Univ. of Michigan) + PeerJS (MIT) inlined below -->
+<script>/*@@CV@@*/</script>
+<script>/*@@ARUCO@@*/</script>
+<script>/*@@DICT@@*/</script>
+<script>/*@@PEER@@*/</script>
+<script>/*@@APP@@*/</script>
+</body>
+</html>
